@@ -1,0 +1,79 @@
+// LORA RX
+
+#include <Wire.h>
+#include "SSD1306Wire.h"
+#include "pins_arduino.h"
+#include <LoRa.h>
+
+// ====== OLED Setup ======
+SSD1306Wire display(0x3c, SDA_OLED, SCL_OLED);
+
+// ====== LoRa Setup ======
+#define LORA_SS 18
+#define LORA_RST 14
+#define LORA_DIO0 26
+#define LORA_BAND 433E6  // Match transmitter band
+
+// ====== Power Control for OLED ======
+void VextON(void) {
+  pinMode(Vext, OUTPUT);
+  digitalWrite(Vext, LOW);  
+}
+void displayReset(void) {
+  pinMode(RST_OLED, OUTPUT);
+  digitalWrite(RST_OLED, HIGH);
+  delay(1);
+  digitalWrite(RST_OLED, LOW);
+  delay(1);
+  digitalWrite(RST_OLED, HIGH);
+  delay(1);
+}
+
+void setup() {
+  Serial.begin(115200);
+  while (!Serial) delay(100);
+  Serial.println("\nLoRa32 V2 - RX Module");
+
+  // OLED Init
+  VextON();
+  displayReset();
+  display.init();
+  display.flipScreenVertically();
+  display.setFont(ArialMT_Plain_16);
+  display.clear();
+  display.drawString(0, 0, "RX Starting...");
+  display.display();
+  delay(2000);
+
+  // LoRa Init
+  LoRa.setPins(LORA_SS, LORA_RST, LORA_DIO0);
+  if (!LoRa.begin(LORA_BAND)) {
+    Serial.println("LoRa init failed!");
+    display.clear();
+    display.drawString(0, 20, "LoRa Failed!");
+    display.display();
+    while (1);
+  }
+  Serial.println("LoRa init OK!");
+  display.clear();
+  display.drawString(0, 20, "LoRa RX Ready");
+  display.display();
+  delay(2000);
+}
+
+void loop() {
+  int packetSize = LoRa.parsePacket();
+  if (packetSize) {
+    String received = "";
+    while (LoRa.available()) {
+      received += (char)LoRa.read();
+    }
+    Serial.println("Received: " + received);
+
+    // Display received data
+    display.clear();
+    display.drawString(0, 0, "LoRa RX");
+    display.drawString(0, 20, received);
+    display.display();
+  }
+}
