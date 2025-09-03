@@ -1,0 +1,103 @@
+// Lora TX (DTH 11 data :Temp and Hum )
+
+#include <Wire.h>
+#include "SSD1306Wire.h"
+#include "pins_arduino.h"
+#include "DHT.h"
+#include <LoRa.h>
+
+// ====== DHT11 Setup ======
+#define DHTPIN 17
+#define DHTTYPE DHT11
+DHT dht(DHTPIN, DHTTYPE);
+
+// ====== OLED Setup ======
+SSD1306Wire display(0x3c, SDA_OLED, SCL_OLED);
+
+// ====== LoRa Setup ======
+#define LORA_SS 18
+#define LORA_RST 14
+#define LORA_DIO0 26
+#define LORA_BAND 433E6  // Change to 868E6 or 915E6 based on your region
+
+// ====== Power Control for OLED ======
+void VextON(void) {
+  pinMode(Vext, OUTPUT);
+  digitalWrite(Vext, LOW);  
+}
+void VextOFF(void) {
+  pinMode(Vext, OUTPUT);
+  digitalWrite(Vext, HIGH);
+}
+void displayReset(void) {
+  pinMode(RST_OLED, OUTPUT);
+  digitalWrite(RST_OLED, HIGH);
+  delay(1);
+  digitalWrite(RST_OLED, LOW);
+  delay(1);
+  digitalWrite(RST_OLED, HIGH);
+  delay(1);
+}
+
+void setup() {
+  Serial.begin(115200);
+  while (!Serial) delay(100);
+  Serial.println("\nLoRa32 V2 - TX Module");
+
+  // OLED Init
+  VextON();
+  displayReset();
+  display.init();
+  display.flipScreenVertically();
+  display.setFont(ArialMT_Plain_16);
+  display.clear();
+  display.drawString(0, 0, "TX Starting...");
+  display.display();
+  delay(2000);
+
+  // DHT Init
+  dht.begin();
+
+  // LoRa Init
+  LoRa.setPins(LORA_SS, LORA_RST, LORA_DIO0);
+  if (!LoRa.begin(LORA_BAND)) {
+    Serial.println("LoRa init failed!");
+    display.clear();
+    display.drawString(0, 20, "LoRa Failed!");
+    display.display();
+    while (1);
+  }
+  Serial.println("LoRa init OK!");
+  display.clear();
+  display.drawString(0, 20, "LoRa TX Ready");
+  display.display();
+  delay(2000);
+}
+
+void loop() {
+  float h = dht.readHumidity();
+  float t = dht.readTemperature();
+
+  if (isnan(h) || isnan(t)) {
+    Serial.println("Failed to read DHT11");
+    return;
+  }
+
+  String data = "T:" + String(t, 1) + "C H:" + String(h, 1) + "%";
+
+  // Send over LoRa
+  LoRa.beginPacket();
+  LoRa.print(data);
+  LoRa.endPacket();
+
+  // Print to Serial and OLED
+  Serial.println("Sent: " + data);
+
+  display.clear();
+  display.drawString(0, 0, "LoRa TX");
+  display.drawString(0, 20, "Temp: " + String(t) + " C");
+  display.drawString(0, 40, "Hum:  " + String(h) + " %");
+  display.display();
+
+  delay(3000);
+}
